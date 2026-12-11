@@ -1,0 +1,173 @@
+<div class="wallet-box">
+  <button id="connect-wallet" type="button">
+    CONNECT WALLET
+  </button>
+
+  <div id="wallet-status">Not connected</div>
+  <div id="wallet-address"></div>
+  <div id="wallet-balance"></div>
+
+  <button id="disconnect-wallet" type="button" hidden>
+    DISCONNECT
+  </button>
+</div>
+
+<script>
+  import { createAppKit } from '@reown/appkit';
+  import { EthersAdapter } from '@reown/appkit-adapter-ethers';
+  import { bsc } from '@reown/appkit/networks';
+  import { BrowserProvider, formatEther } from 'ethers';
+
+  const PROJECT_ID =
+    import.meta.env.PUBLIC_REOWN_PROJECT_ID ||
+    '144fcc845c7b6ea0ebb4fc420cba69e7';
+
+  const metadata = {
+    name: 'simple2x',
+    description: 'simple2x Multi-Wallet Marketplace',
+    url: window.location.origin,
+    icons: []
+  };
+
+  const appKit = createAppKit({
+    adapters: [new EthersAdapter()],
+    networks: [bsc],
+    defaultNetwork: bsc,
+    projectId: PROJECT_ID,
+    metadata,
+    features: {
+      analytics: true
+    }
+  });
+
+  const connectButton =
+    document.querySelector<HTMLButtonElement>('#connect-wallet');
+
+  const disconnectButton =
+    document.querySelector<HTMLButtonElement>('#disconnect-wallet');
+
+  const status = document.querySelector('#wallet-status');
+  const addressElement = document.querySelector('#wallet-address');
+  const balanceElement = document.querySelector('#wallet-balance');
+
+  let updating = false;
+
+  async function updateWallet() {
+    if (updating) return;
+
+    updating = true;
+
+    try {
+      const account = await appKit.getAccount();
+
+      if (!account || !account.isConnected || !account.address) {
+        showDisconnected();
+        return;
+      }
+
+      status!.textContent = 'Wallet connected';
+      addressElement!.textContent =
+        'Address: ' + account.address;
+
+      disconnectButton!.hidden = false;
+      connectButton!.textContent = 'CONNECTED';
+
+      try {
+        const provider = await appKit.getWalletProvider();
+
+        if (provider) {
+          const ethersProvider = new BrowserProvider(provider);
+          const balance = await ethersProvider.getBalance(account.address);
+
+          balanceElement!.textContent =
+            'BNB Balance: ' + formatEther(balance);
+        }
+      } catch (error) {
+        balanceElement!.textContent = 'Balance unavailable';
+      }
+
+    } catch (error) {
+      console.error('Wallet update error:', error);
+    } finally {
+      updating = false;
+    }
+  }
+
+  function showDisconnected() {
+    status!.textContent = 'Not connected';
+    addressElement!.textContent = '';
+    balanceElement!.textContent = '';
+    disconnectButton!.hidden = true;
+    connectButton!.textContent = 'CONNECT WALLET';
+  }
+
+  connectButton!.addEventListener('click', async () => {
+    connectButton!.disabled = true;
+    connectButton!.textContent = 'CONNECTING...';
+
+    try {
+      await appKit.open({
+        view: 'Connect'
+      });
+
+      setTimeout(updateWallet, 1000);
+
+    } catch (error) {
+      console.error('Connection error:', error);
+      status!.textContent = 'Connection failed. Please try again.';
+    } finally {
+      connectButton!.disabled = false;
+    }
+  });
+
+  disconnectButton!.addEventListener('click', async () => {
+    try {
+      await appKit.disconnect();
+      showDisconnected();
+    } catch (error) {
+      console.error('Disconnect error:', error);
+    }
+  });
+
+  appKit.subscribeAccount(() => {
+    updateWallet();
+  });
+
+  appKit.subscribeNetwork(() => {
+    updateWallet();
+  });
+
+  updateWallet();
+</script>
+
+<style>
+  .wallet-box {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    max-width: 420px;
+    margin: auto;
+  }
+
+  .wallet-box button {
+    padding: 15px;
+    border: none;
+    border-radius: 12px;
+    background: #146c43;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+  }
+
+  .wallet-box button:disabled {
+    opacity: 0.6;
+  }
+
+  #wallet-status,
+  #wallet-address,
+  #wallet-balance {
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+</style>
